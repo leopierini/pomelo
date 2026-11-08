@@ -14,6 +14,18 @@ import Testing
         #expect(WheelKey(rawValue: "png") == nil)
     }
 
+    @Test func removingConversionsToAFormatKeepsEverythingElse() {
+        let wheel = CustomWheel(pages: [
+            CustomPage(name: "Convert", slots: ["convert.jpg", "convert.heic", "convert.png"]),
+            CustomPage(name: "Tools", slots: ["tool.crop", "convert.heic"]),
+        ])
+        #expect(wheel.removingConversions(to: "heic") == CustomWheel(pages: [
+            CustomPage(name: "Convert", slots: ["convert.jpg", "convert.png"]),
+            CustomPage(name: "Tools", slots: ["tool.crop"]),
+        ]))
+        #expect(wheel.removingConversions(to: "webp") == wheel)
+    }
+
     @Test func clampedNameTrimsFallsBackAndCuts() {
         #expect(CustomWheel.clampedName("  Mine  ", fallback: "Page 1") == "Mine")
         #expect(CustomWheel.clampedName("   ", fallback: "Page 2") == "Page 2")

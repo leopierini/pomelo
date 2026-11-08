@@ -186,11 +186,12 @@ final class WheelEditorPaneModel: ObservableObject {
         edit("Delete Page", showing: { shown in page < shown ? shown - 1 : shown }) { $0.deletePage(page) }
     }
 
-    /// Gives a format its own wheel, a copy of the one its kind shows now. A kind's wheel with no slot isn't copied.
+    /// Gives a format its own wheel, a copy of the one its kind shows now, without the conversion to that same
+    /// format. A kind's wheel with no slot isn't copied.
     func customizeFormat() {
         guard isFormatFollowingKind, editor.wheel.slotCount > 0 else { return }
-        let wheel = editor.wheel
         let key = selection
+        let wheel = if case .format(let id) = key { editor.wheel.removingConversions(to: id) } else { editor.wheel }
         write("Customize") { $0.wheels[key.rawValue] = wheel }
     }
 

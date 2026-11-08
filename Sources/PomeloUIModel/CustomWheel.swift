@@ -67,6 +67,13 @@ public struct CustomWheel: Codable, Equatable, Sendable {
 
     public var slotCount: Int { pages.reduce(0) { $0 + $1.slots.count } }
 
+    /// Without the slices converting to `format`: a format's own wheel copied from its kind's would otherwise keep
+    /// a slice that can never apply (HEIC to HEIC), always greyed (P176).
+    public func removingConversions(to format: FormatID) -> CustomWheel {
+        let own = WheelContentBuilder.slotID(convertingTo: format)
+        return CustomWheel(pages: pages.map { CustomPage(name: $0.name, slots: $0.slots.filter { $0 != own }) })
+    }
+
     /// The name trimmed, cut to `maxNameLength` and trimmed again (the cut can end on a space); `fallback` when
     /// nothing is left.
     public static func clampedName(_ name: String, fallback: String) -> String {

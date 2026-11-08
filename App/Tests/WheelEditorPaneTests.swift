@@ -53,7 +53,9 @@ private func imageBuilder(settings: AppSettings = AppSettings()) -> WheelContent
 
         model.customizeFormat()
         #expect(!model.isFormatFollowingKind)
-        #expect(store.settings.wheels["format.png"] == kindWheel)
+        // A copy of the kind's wheel, without PNG to PNG.
+        #expect(kindWheel?.pages.flatMap(\.slots).contains("convert.png") == true)
+        #expect(store.settings.wheels["format.png"] == kindWheel?.removingConversions(to: "png"))
         #expect(model.customized == [.kind(.image), .format("png")])
     }
 
