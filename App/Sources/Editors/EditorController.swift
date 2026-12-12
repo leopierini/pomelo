@@ -47,6 +47,7 @@ final class EditorController {
     /// Ends the wait for the saved job (P23).
     private var waitTask: Task<Void, Never>?
     private var shadowTask: Task<Void, Never>?
+    private var refitTask: Task<Void, Never>?
     /// The saved job, until the editor releases it, exactly once.
     private var heldJob: UUID?
 
@@ -165,6 +166,8 @@ final class EditorController {
         waitTask = nil
         shadowTask?.cancel()
         shadowTask = nil
+        refitTask?.cancel()
+        refitTask = nil
         if let id = heldJob {
             heldJob = nil
             release(id, false)
@@ -190,7 +193,13 @@ final class EditorController {
         if case .failed = phase { phase = .editing }
         chromeState.update(from: session)
         render()
-        refit()
+        // A text field can report a change during layout. Measuring the host again then returns a zero height.
+        guard refitTask == nil else { return }
+        refitTask = Task { [weak self] in
+            guard !Task.isCancelled, let self else { return }
+            self.refitTask = nil
+            self.refit()
+        }
     }
 
     /// Only a failure needs to hear of each edit, so a pointer moving a crop handle never lays the chrome out again.
@@ -233,8 +242,6 @@ final class EditorController {
     private func refit() {
         guard isOpen else { return }
         let size = fittingSize()
-        // Measured while the chrome is mid-layout (a change sent from SwiftUI's render), the skipped reentrant pass
-        // reads 0: such a height would leave an invisible panel.
         guard size.height > 0, size.height != panel.frame.height else { return }
         let current = panel.frame
         let resized = CGRect(x: current.minX, y: current.maxY - size.height, width: size.width, height: size.height)

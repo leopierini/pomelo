@@ -32,6 +32,9 @@ xcodebuild -project App/Pomelo.xcodeproj -scheme Pomelo -configuration Debug \
 Building needs Xcode 27 or later: Xcode 26's compiler hangs on the package. (Translation also needs an app linked
 against SDK 26.4 or later, or it answers as if no language were installed.)
 
+The manual CI workflow runs the package tests, generates the app project, runs the app tests and checks the
+measurement helpers. It stops before compiling if the runner has an older Xcode.
+
 The tests never touch your real state: they use in-memory defaults, a private pasteboard, temporary folders and
 off-screen windows, and stub the external engines that aren't installed.
 
@@ -46,12 +49,16 @@ jscpd, lizard). `evals/flaky.sh [runs]` reruns the tests to catch flaky ones. Th
 ## Rules the code keeps
 
 - **Never modify a source file.** Outputs are staged and published with `renamex_np(RENAME_EXCL)`, so nothing is ever
-  overwritten. Anything removed goes to the Trash.
+  overwritten. Replace Original checks the source identity and timestamps again before moving it to the Trash.
+  If they changed or cannot be read, the conversion stays a separate copy.
 - **The wheel opens within 50 ms** of the trigger: nothing slow runs synchronously when it opens.
 - **No permissions for the gesture**: global mouse monitors plus drag-pasteboard polling, never key monitors or event
   taps.
 - **One dependency**: `swift-argument-parser`, for the command-line tools.
-- **Every output carries the `io.github.pomelo-app.output` mark**, so watch folders never convert a result again.
+- **Mark outputs before publishing.** The `io.github.pomelo-app.output` mark keeps watch folders from converting
+  results again. On volumes that reject extended attributes, the watch manager also remembers the paths it produced.
+- **Plugin results must survive staging cleanup.** A file edge must return a nonempty regular file. A folder edge
+  must return a nonempty directory. The plugin runner drains stdout without retaining it during conversion.
 - **UI text never uses "·" or "—" as a separator**: use two labels or a plain sentence.
 
 Some comments cite design decisions by number (P23, S12, …) from the project's design log.

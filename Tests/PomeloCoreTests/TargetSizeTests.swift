@@ -70,6 +70,13 @@ import PomeloCore
         #expect(TargetSize.label(bytes: 1_500_000) == "1\(separator)5 MB")
     }
 
+    @Test func extremeTargetsDoNotOverflow() {
+        #expect(TargetSize.nameSuffix(bytes: .max) == "under-9223372036854.8mb")
+        #expect(TargetSize.label(bytes: .max, locale: Locale(identifier: "en_US")) == "9223372036.9 GB")
+        #expect(TargetSize.videoPlan(targetBytes: .max, durationSeconds: 1, sourceWidth: 1920, sourceHeight: 1080,
+                                     frameRate: 30, hasAudio: false) == nil)
+    }
+
     @Test func aLabelNeverSaysZero() {
         #expect(TargetSize.label(bytes: 400) == "1 KB")
         #expect(TargetSize.label(bytes: 1) == "1 KB")

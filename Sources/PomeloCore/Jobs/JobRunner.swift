@@ -85,6 +85,7 @@ public actor JobRunner {
 
     private struct Plan {
         let sourceFormat: FormatID
+        let originalVersion: SourceVersion?
         let steps: [PlannedStep]
         let folder: URL
         let note: ResultNote?
@@ -142,7 +143,9 @@ public actor JobRunner {
         }
         let destination = destinations.destination(for: source, override: request.outputFolder)
         return .success(Plan(
-            sourceFormat: sourceFormat.id, steps: steps, folder: destination.folder,
+            sourceFormat: sourceFormat.id,
+            originalVersion: request.replaceOriginal && !request.combinesInputs ? SourceVersion(source) : nil,
+            steps: steps, folder: destination.folder,
             note: destination.fellBack ? .fellBackToDownloads : nil
         ))
     }
@@ -150,6 +153,25 @@ public actor JobRunner {
     private nonisolated func isKnownPackage(_ url: URL) -> Bool {
         let isPackage = (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage ?? false
         return isPackage && formats.format(forExtension: url.pathExtension) != nil
+    }
+
+    /// A long conversion may outlive the file it read. A new save at the same path must stay in place.
+    private struct SourceVersion: Equatable {
+        let device: dev_t
+        let inode: ino_t
+        let size: off_t
+        let modified: Duration
+        let changed: Duration
+
+        init?(_ url: URL) {
+            var info = stat()
+            guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+            device = info.st_dev
+            inode = info.st_ino
+            size = info.st_size
+            modified = .seconds(info.st_mtimespec.tv_sec) + .nanoseconds(info.st_mtimespec.tv_nsec)
+            changed = .seconds(info.st_ctimespec.tv_sec) + .nanoseconds(info.st_ctimespec.tv_nsec)
+        }
     }
 
     private nonisolated func convert(
@@ -237,30 +259,15 @@ public actor JobRunner {
         case .fromSource: (OutputNamer.stem(of: source), request.nameSuffix)
         case .fromOutput: (OutputNamer.stem(of: current), String?.none)
         }
-        // Only a version of the source published next to it may take its place (§3.4 rule 8, P273, P275: HEIC → JPG
-        // replaces; a video's audio, a flattened PSD or one frame of an animated GIF never does). Trashing a symlink
-        // would leave its target in place (P47); a produced name is not a version of the source (P48).
-        let isSymlink = (try? source.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
-        let outputFormat = formats.format(forExtension: ext)
-        let sourceFormat = formats.format(id: plan.sourceFormat)
-        let replaces = request.replaceOriginal && plan.note == nil && isRegularFile && !isSymlink
-            && request.outputNaming == .fromSource
-            && Self.isSameFolder(plan.folder, source.deletingLastPathComponent())
-            && sourceFormat.flatMap { from in outputFormat.map { ReplacePolicy.allows(from: from, to: $0) } } == true
-            && !(sourceFormat?.category == .image && ReplacePolicy.holdsSeveralImages(source))
-        // A same-format result takes the source's exact name; another format keeps the source's name with its own
-        // extension (Lake.heic → Lake.jpg).
-        let replacementName = outputFormat?.id == plan.sourceFormat
-            ? source
-            : plan.folder.appending(path: "\(source.deletingPathExtension().lastPathComponent).\(ext)",
-                                    directoryHint: .notDirectory)
+        let replacement = isRegularFile && request.outputNaming == .fromSource
+            ? replacement(for: source, plan: plan, ext: ext) : nil
 
         // Marked while still in staging, so the output is never visible without its quarantine (P58).
         if let mark = Quarantine.mark(of: source) { Quarantine.apply(mark, to: current) }
         do {
             let published = try await publish(
                 current, to: plan.folder, stem: stem, ext: ext, suffix: suffix,
-                replacing: replaces ? (original: source, name: replacementName) : nil, job: job
+                replacing: replacement, job: job
             )
             return .succeeded(
                 source: source, outputs: [published.output], note: published.replaced ? .replacedOriginal : plan.note
@@ -270,6 +277,22 @@ public actor JobRunner {
         } catch {
             return .failed(source: source, error: .publishFailed(message: (error as NSError).localizedDescription))
         }
+    }
+
+    private typealias Replacement = (original: URL, name: URL, version: SourceVersion)
+
+    /// Only a version of the source published next to it may take its place (P273, P275).
+    private nonisolated func replacement(for source: URL, plan: Plan, ext: String) -> Replacement? {
+        guard let version = plan.originalVersion, plan.note == nil,
+              Self.isSameFolder(plan.folder, source.deletingLastPathComponent()),
+              let from = formats.format(id: plan.sourceFormat), let to = formats.format(forExtension: ext),
+              ReplacePolicy.allows(from: from, to: to),
+              !(from.category == .image && ReplacePolicy.holdsSeveralImages(source)) else { return nil }
+
+        // Preserve the exact spelling of an unchanged format, including aliases like JPEG.
+        let name = from.id == to.id ? source : plan.folder.appending(
+            path: "\(OutputNamer.stem(of: source)).\(ext)", directoryHint: .notDirectory)
+        return (source, name, version)
     }
 
     // MARK: - Many files into one
@@ -376,7 +399,7 @@ public actor JobRunner {
         of engine: any ConversionEngine, started: () -> Void, _ work: () async throws -> URL
     ) async -> Result<URL, any Error> {
         let semaphore = await semaphore(for: engine)
-        await semaphore.wait()
+        guard await semaphore.acquire() else { return .failure(CancellationError()) }
         let outcome: Result<URL, any Error>
         if Task.isCancelled {
             outcome = .failure(CancellationError())
@@ -419,7 +442,7 @@ public actor JobRunner {
     /// converted: the original goes to the Trash and the result moves to `name`.
     private func publish(
         _ staged: URL, to folder: URL, stem: String, ext: String, suffix: String?,
-        replacing: (original: URL, name: URL)?, job: UUID
+        replacing: Replacement?, job: UUID
     ) throws -> (output: URL, replaced: Bool) {
         try Task.checkCancellation()
         let published = try OutputPublisher.publish(
@@ -427,7 +450,7 @@ public actor JobRunner {
             avoiding: reservedNames[job] ?? [], namer: OutputNamer()
         )
         reservedNames[job, default: []].insert(published.lastPathComponent.lowercased())
-        guard let (original, name) = replacing else { return (published, false) }
+        guard let (original, name, version) = replacing else { return (published, false) }
         // A new name already taken (IMG_0001.HEIC beside an unrelated IMG_0001.JPG) would leave the result looking
         // like a copy of that file: the source stays (P275).
         var taken = stat()
@@ -437,6 +460,7 @@ public actor JobRunner {
         }
 
         // The source is trashed only once its replacement is published: if the Trash refuses, both stay.
+        guard SourceVersion(original) == version else { return (published, false) }
         do { try trashItem(original) } catch { return (published, false) }
         if published.path == name.path { return (published, true) }
         // RENAME_EXCL: an item that took the name since the trash keeps it; the result keeps its own name.

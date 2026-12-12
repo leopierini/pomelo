@@ -417,7 +417,9 @@ public struct ImageIOEngine: ConversionEngine {
     /// The smaller of the sizes `scale` and `maxPixelSize` ask for, or nil when neither is set.
     static func pixelLimit(longestSide: Int, options: PresetOptions) -> Int? {
         var limits: [Int] = []
-        if let scale = options.scale { limits.append(max(1, Int((Double(longestSide) * scale).rounded()))) }
+        if let scale = options.scale, scale < 1 {
+            limits.append(max(1, Int((Double(longestSide) * max(0, scale)).rounded())))
+        }
         if let maxPixelSize = options.maxPixelSize { limits.append(max(1, maxPixelSize)) }
         return limits.min()
     }

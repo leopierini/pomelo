@@ -1727,6 +1727,8 @@
         "copy",
         "-c:a",
         "flac",
+        "-compression_level:a",
+        "7",
         "{output}"
       ]
     }

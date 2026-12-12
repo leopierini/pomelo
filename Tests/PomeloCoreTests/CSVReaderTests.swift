@@ -23,6 +23,12 @@ import Testing
         #expect(try read("5\" pipe,x").rows == [["5\" pipe", "x"]])
     }
 
+    @Test func aLiteralInchMarkDoesNotHideTheDelimiter() throws {
+        let table = try read("5\" pipe;10\n")
+        #expect(table.delimiter == ";")
+        #expect(table.rows == [["5\" pipe", "10"]])
+    }
+
     @Test func utf8WithoutBOMIsNotWindows1252() throws {
         #expect(try CSVReader.read(Data("città,€\n".utf8)).rows == [["città", "€"]])
     }

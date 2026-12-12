@@ -511,6 +511,48 @@ private func makeRTFDPackage(_ stem: String, in dir: URL) throws -> URL {
         #expect(try contents(of: d) == ["a.png"])
     }
 
+    @Test(.timeLimit(.minutes(1))) func cancellationAndSignalNeverLoseASlot() async {
+        let semaphore = AsyncSemaphore(value: 1)
+        for _ in 0..<100 {
+            await semaphore.wait()
+            let waiting = Task {
+                if await semaphore.acquire() { await semaphore.signal() }
+            }
+            await Task.yield()
+            waiting.cancel()
+            await semaphore.signal()
+            await waiting.value
+        }
+        let acquired = await semaphore.acquire()
+        #expect(acquired)
+        await semaphore.signal()
+    }
+
+    @Test func cancellingAQueuedJobDoesNotWaitForAnotherRunToFinish() async throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let first = write("a.png", in: dir)
+        let queued = write("b.png", in: dir)
+        let log = ConvertLog()
+        let engine = FakeEngine(id: "x", edges: [edge("png", "jpg", "x")], delay: .seconds(60), maxConcurrentJobs: 1)
+        let runner = makeRunner(engines: [ObservedEngine(inner: engine, log: log)])
+        let running = Task { await runner.run(.init(inputs: [first], target: "jpg")) }
+        defer { running.cancel() }
+        try #require(await eventually { log.stagingDirectory != nil })
+
+        let finished = OSAllocatedUnfairLock(initialState: false)
+        let waiting = Task {
+            await runner.run(.init(inputs: [queued], target: "jpg")) { event in
+                if case .fileFinished(0, .cancelled) = event { finished.withLock { $0 = true } }
+            }
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        waiting.cancel()
+        #expect(await eventually(within: .seconds(2)) { finished.withLock { $0 } })
+        running.cancel()
+        _ = await running.value
+        #expect(await waiting.value == [.cancelled(source: queued)])
+    }
+
     /// A job cancelled while its file waits for the engine's slot never starts it (the app would otherwise show
     /// progress for it, P24): it reports only `.fileFinished(.cancelled)`.
     @Test func aFileCancelledWhileQueuedNeverReportsStarted() async throws {
@@ -737,6 +779,27 @@ private func makeRTFDPackage(_ stem: String, in dir: URL) throws -> URL {
         #expect(try String(contentsOf: source, encoding: .utf8) == "data of a.jpg\n->jpg")
         #expect(trash.items == [source])
         #expect(try String(contentsOf: trashFolder.appending(path: "a.jpg"), encoding: .utf8) == "data of a.jpg")
+    }
+
+    @Test(arguments: [true, false])
+    func replaceKeepsASourceChangedDuringConversion(atomic: Bool) async throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let trashFolder = try makeTempDir(); defer { try? FileManager.default.removeItem(at: trashFolder) }
+        let trash = TestTrash(folder: trashFolder)
+        let source = write("a.jpg", in: dir)
+        let runner = makeRunner(engines: [FakeEngine(id: "x", edges: [edge("jpg", "jpg", "x")])], trashItem: trash.trash)
+
+        let results = await runner.run(compressRequest(source)) { event in
+            guard case .progress(0, 1) = event else { return }
+            do { try Data("newer version".utf8).write(to: source, options: atomic ? .atomic : []) }
+            catch { Issue.record(error) }
+        }
+
+        let copy = dir.appending(path: "a-compressed.jpg")
+        #expect(results == [.succeeded(source: source, outputs: [copy], note: nil)])
+        #expect(trash.items.isEmpty)
+        #expect(try String(contentsOf: source, encoding: .utf8) == "newer version")
+        #expect(try String(contentsOf: copy, encoding: .utf8) == "data of a.jpg\n->jpg")
     }
 
     @Test func replaceKeepsBothWhenTheTrashFails() async throws {

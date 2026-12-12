@@ -480,6 +480,26 @@ func outputFolderReceivesTheOutput(target: String?, preset: String?, name: Strin
     #expect(output.exitCode == 0, "\(output.stdout)")
 }
 
+@Test func invalidEditorInputsAreUsageErrorsBeforeConversion() async throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = try write("good.png", in: dir)
+    for (preset, options) in [
+        ("crop", #"{"targetBytes":5000}"#),
+        ("trim", #"{"edit":{"kind":"split","points":[1]}}"#),
+        ("compress-to-size", #"{"edit":{"kind":"rotate","quarterTurns":1}}"#),
+        ("compress", #"{"quality":1.1}"#),
+        ("compress", #"{"scale":-0.1}"#),
+        ("compress", #"{"pdfRenderDPI":0}"#),
+    ] {
+        let result = await convert([file], preset: preset, options: options, json: true, downloads: dir)
+        #expect(result.exitCode == 2, "\(preset): \(result.stdout)")
+        let message = try JSONDecoder().decode([String: String].self, from: Data(result.stdout.utf8))
+        #expect(message["error"]?.contains("--options") == true)
+    }
+    #expect(try contentsNames(of: dir) == ["good.png"])
+}
+
 @Test func badOptionsAreAUsageError() async throws {
     let dir = try makeTempDir()
     defer { try? FileManager.default.removeItem(at: dir) }

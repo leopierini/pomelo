@@ -8,6 +8,7 @@ public struct SettleTracker: Sendable {
     private struct Seen: Sendable {
         var size: Int64
         var modified: Date
+        var identity: UInt64?
         var isReadyToCount: Bool
         /// When this exact state was first seen: a change starts the clock again.
         var since: ContinuousClock.Instant
@@ -23,18 +24,20 @@ public struct SettleTracker: Sendable {
         Set(seen.filter { !$0.value.reported }.keys)
     }
 
-    /// True once per state: the content is local, the size is over 0, and the first observation of this same size and
+    /// True once per state: the content is local, the size is over 0, and the first observation of this same file, size and
     /// date was at least `interval` ago. A file that reported ready stays quiet until it changes or is forgotten.
-    public mutating func observe(_ url: URL, size: Int64, modified: Date, isLocal: Bool, at now: ContinuousClock.Instant) -> Bool {
+    public mutating func observe(
+        _ url: URL, size: Int64, modified: Date, identity: UInt64? = nil, isLocal: Bool, at now: ContinuousClock.Instant
+    ) -> Bool {
         let counts = isLocal && size > 0
-        if var previous = seen[url], previous.size == size, previous.modified == modified,
+        if var previous = seen[url], previous.size == size, previous.modified == modified, previous.identity == identity,
            previous.isReadyToCount == counts {
             guard counts, !previous.reported, now - previous.since >= Self.interval else { return false }
             previous.reported = true
             seen[url] = previous
             return true
         }
-        seen[url] = Seen(size: size, modified: modified, isReadyToCount: counts, since: now)
+        seen[url] = Seen(size: size, modified: modified, identity: identity, isReadyToCount: counts, since: now)
         return false
     }
 

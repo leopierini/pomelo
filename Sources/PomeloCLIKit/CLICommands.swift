@@ -85,6 +85,13 @@ public enum CLICommands {
         if preset.needsInput, request.options.edit == nil, request.options.targetBytes == nil {
             return "the \(preset.id) preset needs --options with \"edit\" or \"targetBytes\" (see docs/cli-json.md)"
         }
+        if preset.needsInput, let operation = preset.operation {
+            if operation == "target-size" {
+                guard request.options.targetBytes != nil else { return "the \(preset.id) preset needs --options with \"targetBytes\"" }
+            } else if request.options.edit?.operation != operation {
+                return "the \(preset.id) preset needs --options with an edit of kind \"\(operation)\""
+            }
+        }
         if preset.operation == "target-size", let targetBytes = request.options.targetBytes {
             request.nameSuffix = TargetSize.nameSuffix(bytes: targetBytes)
         }
@@ -140,6 +147,15 @@ public enum CLICommands {
             for (key, value) in overrides { merged[key] = value }
             let data = try JSONSerialization.data(withJSONObject: merged)
             let options = try JSONDecoder().decode(PresetOptions.self, from: data)
+            guard (0...1).contains(options.quality) else {
+                return .failure(OptionsProblem(reason: "quality must be between 0 and 1"))
+            }
+            if let scale = options.scale, scale <= 0 {
+                return .failure(OptionsProblem(reason: "scale must be more than 0"))
+            }
+            guard options.pdfRenderDPI > 0 else {
+                return .failure(OptionsProblem(reason: "pdfRenderDPI must be more than 0"))
+            }
             if let bytes = options.targetBytes, bytes <= 0 {
                 return .failure(OptionsProblem(reason: "targetBytes must be more than 0"))
             }

@@ -318,14 +318,30 @@ private let farAway = CGRect(x: -30_000, y: -30_000, width: 2_000, height: 2_000
         content.layoutSubtreeIfNeeded()
         let height = content.bounds.height
         #expect(height > PillLayout.collapsedHeight + 6 * PillLayout.rowHeight)
-        // From the top: the header's ✕, then each visible row's ✕ (below the header and its 1 pt divider).
-        let crossX = PillLayout.width - 12 - 10
-        let fromTop = [PillLayout.collapsedHeight / 2]
-            + (0..<PillLayout.maxVisibleRows).map { PillLayout.collapsedHeight + 1 + (CGFloat($0) + 0.5) * PillLayout.rowHeight }
-        for y in fromTop {
-            let hit = try #require(content.hitTest(NSPoint(x: crossX, y: height - y)))
-            #expect(hit.acceptsFirstMouse(for: nil), "\(type(of: hit)) at \(y) pt from the top")
+        let header = NSPoint(x: PillLayout.width - 22, y: height - PillLayout.collapsedHeight / 2)
+        let close = try #require(content.hitTest(header))
+        #expect(close.acceptsFirstMouse(for: nil))
+
+        // The scroll bar can take space from the rows. Check the actual buttons after expansion.
+        func buttons(in view: NSView) -> [NSButton] {
+            if let button = view as? NSButton { return [button] }
+            return view.subviews.flatMap { buttons(in: $0) }
         }
+        func visibleButtons() -> [NSButton] {
+            buttons(in: content).filter { button in
+                let center = NSPoint(x: button.bounds.midX, y: button.bounds.midY)
+                return content.hitTest(button.convert(center, to: content)) === button
+            }
+        }
+        try #require(await eventually { visibleButtons().count == PillLayout.maxVisibleRows })
+        let visible = visibleButtons()
+        for button in visible {
+            #expect(button.acceptsFirstMouse(for: nil))
+        }
+        let cancel = try #require(visible.first { $0.accessibilityLabel() == "Cancel slow-2.png" })
+        cancel.performClick(nil)
+        #expect(await eventually { pill.model.jobs.first?.files[1].state == .cancelled })
+        #expect(pill.model.jobs.first?.files[0].state != .cancelled)
         for name in names { await gates.open(name) }
         _ = await job.outcome.value
     }

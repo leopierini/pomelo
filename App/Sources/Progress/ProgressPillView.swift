@@ -284,9 +284,42 @@ private struct ProgressPillRows: View {
         PillBar(fraction: fraction)
             .frame(width: 64, height: 3)
             .clipShape(Capsule())
-        PillButton(symbol: "xmark.circle.fill", label: ProgressPillText.cancelLabel(of: file), size: 13) {
-            actions.cancelFile(job.id, file.id)
+        let label = ProgressPillText.cancelLabel(of: file)
+        if drawnForSnapshot {
+            PillButton(symbol: "xmark.circle.fill", label: label, size: 13) {}
+        } else {
+            FileCancelButton(label: label) { actions.cancelFile(job.id, file.id) }
+                .frame(width: 20, height: 20)
         }
+    }
+}
+
+/// The scroll view's own SwiftUI host can swallow a first click even though the panel's host accepts it.
+private struct FileCancelButton: NSViewRepresentable {
+    let label: String
+    let cancel: () -> Void
+
+    final class Button: NSButton {
+        var cancelFile: (() -> Void)?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        @objc func pressed() { cancelFile?() }
+    }
+
+    func makeNSView(context: Context) -> Button {
+        let button = Button()
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)
+        button.symbolConfiguration = .init(pointSize: 13, weight: .medium)
+        button.contentTintColor = .secondaryLabelColor
+        button.target = button
+        button.action = #selector(Button.pressed)
+        return button
+    }
+
+    func updateNSView(_ button: Button, context: Context) {
+        button.setAccessibilityLabel(label)
+        button.cancelFile = cancel
     }
 }
 

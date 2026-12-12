@@ -39,6 +39,8 @@ import PomeloTestSupport
 @Test func templateValues() {
     let o = PresetOptions(quality: 0.8)
     #expect(o.templateValue(for: "quality") == "80")
+    #expect(PresetOptions(quality: .infinity).templateValue(for: "quality") == nil)
+    #expect(PresetOptions(quality: 1.5).templateValue(for: "quality") == nil)
     #expect(o.templateValue(for: "audioBitrate") == "192k")
     #expect(o.templateValue(for: "nope") == nil)
 }

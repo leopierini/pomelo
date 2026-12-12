@@ -93,7 +93,7 @@ public struct PresetOptions: Codable, Sendable, Equatable {
     /// `quality` is rendered as a 0...100 integer; integral numbers carry no trailing `.0`.
     public func templateValue(for key: String) -> String? {
         switch key {
-        case "quality": String(Int((quality * 100).rounded()))
+        case "quality": (0...1).contains(quality) ? String(Int((quality * 100).rounded())) : nil
         case "scale": scale.map(Self.render)
         case "maxPixelSize": maxPixelSize.map(String.init)
         case "videoMaxHeight": videoMaxHeight.map(String.init)

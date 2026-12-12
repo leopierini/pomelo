@@ -2,7 +2,7 @@ import Foundation
 
 public struct ProcessResult: Sendable, Equatable {
     public let exitCode: Int32
-    /// The whole of stdout, decoded as UTF-8 (invalid sequences are replaced).
+    /// Captured stdout decoded as UTF-8, or empty when capture was disabled.
     public let stdout: String
     /// The last `ProcessRunner.stderrTailBytes` of stderr, decoded as UTF-8 (invalid sequences are replaced).
     public let stderrTail: String
@@ -54,15 +54,17 @@ public struct ProcessRunner: Sendable {
 
     /// Runs `executable` to completion and returns its output. `environment == nil` inherits this process's
     /// environment; otherwise the child gets exactly `environment`. Throws `nonZeroExit` for a non-zero status.
+    /// Disable capture for tools writing their result to disk. Output still resets the inactivity timer.
     public func run(
-        executable: URL, arguments: [String], environment: [String: String]? = nil, currentDirectory: URL? = nil
+        executable: URL, arguments: [String], environment: [String: String]? = nil, currentDirectory: URL? = nil,
+        captureStdout: Bool = true
     ) async throws -> ProcessResult {
         try Task.checkCancellation()
         let child = try SpawnedChild.launch(
             path: executable.path,
             argv: [executable.path] + arguments,
             env: (environment ?? ProcessInfo.processInfo.environment).map { "\($0.key)=\($0.value)" },
-            currentDirectory: currentDirectory?.path
+            currentDirectory: currentDirectory?.path, captureStdout: captureStdout
         )
 
         let timer = Task { [timeout] in
@@ -102,7 +104,7 @@ public struct ProcessRunner: Sendable {
 /// process group id, cannot be reused while we might still send `kill(-pid, …)`. All mutable state is behind `lock`.
 private final class SpawnedChild: @unchecked Sendable {
     enum StopReason { case cancelled, timedOut }
-    enum Stream { case stdout, stderr }
+    enum Stream { case stdout, stderr, discard }
 
     struct Ending {
         let exitCode: Int32
@@ -127,7 +129,9 @@ private final class SpawnedChild: @unchecked Sendable {
         self.pid = pid
     }
 
-    static func launch(path: String, argv: [String], env: [String], currentDirectory: String?) throws -> SpawnedChild {
+    static func launch(
+        path: String, argv: [String], env: [String], currentDirectory: String?, captureStdout: Bool
+    ) throws -> SpawnedChild {
         var outPipe: [Int32] = [-1, -1]
         var errPipe: [Int32] = [-1, -1]
         guard pipe(&outPipe) == 0 else { throw ProcessRunnerError.launchFailed(errno: errno) }
@@ -181,7 +185,7 @@ private final class SpawnedChild: @unchecked Sendable {
 
         let child = SpawnedChild(pid: pid)
         LiveProcessGroups.shared.insert(pid)
-        child.drain(fd: outPipe[0], as: .stdout)
+        child.drain(fd: outPipe[0], as: captureStdout ? .stdout : .discard)
         child.drain(fd: errPipe[0], as: .stderr)
         Thread.detachNewThread { child.awaitExit() }
         return child
@@ -280,6 +284,7 @@ private final class SpawnedChild: @unchecked Sendable {
         lock.withLock {
             lastOutput = .now
             switch stream {
+            case .discard: break
             case .stdout:
                 data.enumerateBytes { bytes, _, _ in stdout.append(bytes) }
             case .stderr:

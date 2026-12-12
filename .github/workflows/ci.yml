@@ -1,9 +1,11 @@
 name: CI
 
-# Manual for now: Pomelo builds with Xcode 27, and GitHub's macOS runners offer up to Xcode 26.6, whose compiler hangs
-# on the package. Bring back `push` and `pull_request` once a runner image has Xcode 27.
+# Keep manual dispatch until the runner image provides Xcode 27. Earlier compilers hang on this package.
 on:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-and-test:
@@ -11,11 +13,29 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      # Pomelo needs Xcode 27 (see docs/development.md).
+        with:
+          persist-credentials: false
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
-      - name: Build
-        run: swift build
-      - name: Test
-        run: swift test
+      - name: Check toolchain
+        run: |
+          xcodebuild -version
+          major="$(xcodebuild -version | awk -F '[ .]' '/^Xcode / {print $2}')"
+          if [[ ! "$major" =~ ^[0-9]+$ ]] || (( major < 27 )); then
+            echo "::error::Pomelo requires Xcode 27 or later. Check the runner image."
+            exit 1
+          fi
+      - name: Test package and CLI
+        run: swift test --scratch-path "$RUNNER_TEMP/package"
+      - name: Generate the app project
+        run: |
+          command -v xcodegen || brew install xcodegen
+          cd App
+          xcodegen generate
+      - name: Build app and Quick Action and run app tests
+        run: |
+          xcodebuild -project App/Pomelo.xcodeproj -scheme Pomelo -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/xcode" test
+      - name: Test measurement helpers
+        run: evals/harness-selftest.sh

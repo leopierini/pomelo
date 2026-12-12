@@ -13,8 +13,10 @@ enum PDFPageRenderer {
         var bounds = page.bounds(for: .mediaBox)
         if page.rotation % 180 != 0 { bounds = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.height, height: bounds.width) }
         let scale = Double(dpi) / 72
-        let width = Int((bounds.width * scale).rounded())
-        let height = Int((bounds.height * scale).rounded())
+        guard let width = Int(exactly: (bounds.width * scale).rounded()),
+              let height = Int(exactly: (bounds.height * scale).rounded()) else {
+            throw PDFKitEngine.Failure("page \(number) is outside the supported range at \(dpi) dpi")
+        }
         guard width > 0, height > 0, width <= maxPixelsPerSide, height <= maxPixelsPerSide else {
             throw PDFKitEngine.Failure("page \(number) would be \(width) x \(height) px at \(dpi) dpi, which is outside the supported range")
         }

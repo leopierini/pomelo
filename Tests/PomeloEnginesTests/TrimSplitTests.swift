@@ -379,7 +379,8 @@ import PomeloTestSupport
         try manifest.validate()
         let head = ["-hide_banner", "-nostdin", "-y", "-i", "{input}", "-ss", "{trimStart}", "-to", "{trimEnd}", "-map", "0", "-c", "copy"]
         let expected: [FormatID: [String]] = [
-            "mp3": head + ["{output}"], "flac": head + ["-c:a", "flac", "{output}"],
+            "mp3": head + ["{output}"],
+            "flac": head + ["-c:a", "flac", "-compression_level:a", "7", "{output}"],
         ]
         for (format, arguments) in expected {
             let edge = try #require(manifest.edge(from: format, to: format, operation: "trim"), "\(format)")
@@ -416,7 +417,7 @@ import PomeloTestSupport
     }
 
     @Test(.enabled(if: Installed.has("ffmpeg")), arguments: ["mp3", "flac"])
-    func ffmpegTrimsWithoutReencoding(_ ext: String) async throws {
+    func ffmpegTrimPreservesTheCodec(_ ext: String) async throws {
         let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
         let wav = try Fixtures.wav(seconds: 4, in: dir)
         let source = dir.appending(path: "tone.\(ext)")
@@ -429,6 +430,12 @@ import PomeloTestSupport
         let duration = try await seconds(of: trimmed)
         #expect(abs(duration - 1.5) <= 0.1, "\(duration) s")
         #expect(try await codecs(of: trimmed, .audio) == sourceCodecs)
+        if ext == "flac" {
+            let actual = try floatSamples(trimmed, from: 0, count: 66_151)
+            let expected = try floatSamples(wav, from: 44_100, count: 66_150)
+            #expect(actual.count == 66_150)
+            #expect(actual.elementsEqual(expected))
+        }
     }
 
     @Test(.enabled(if: Installed.has("ffmpeg")))

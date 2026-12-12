@@ -4,7 +4,7 @@ import ImageIO
 import PDFKit
 import Testing
 import PomeloCore
-import PomeloEngines
+@testable import PomeloEngines
 import PomeloTestSupport
 
 @Suite struct PDFKitEngineTests {
@@ -55,6 +55,16 @@ import PomeloTestSupport
         #expect(engine.id == "pdfkit")
         #expect(engine.displayName == "PDFKit")
         #expect(engine.maxConcurrentJobs == 2)
+    }
+
+    @Test func unrepresentablePageDimensionsAreRefused() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let input = try Fixtures.pdf(pages: 1, in: dir)
+        let conversion = try step(input, to: "png", in: makeStaging(in: dir), options: .init(pdfRenderDPI: .max))
+        await #expect(throws: PDFKitEngine.Failure.self) {
+            _ = try await PDFKitEngine().convert(conversion) { _ in }
+        }
     }
 
     @Test func singlePagePDFToPNGIsAFile() async throws {

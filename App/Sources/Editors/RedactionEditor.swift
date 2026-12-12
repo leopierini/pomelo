@@ -179,6 +179,7 @@ final class RedactSession: EditorSession, ObservableObject {
     @Published private(set) var shown: CGImage?
     @Published private(set) var pixelSize: CGSize?
     @Published private(set) var isDetecting = false
+    private var detectionFailed = false
     @Published private(set) var draft: UnitRect?
     @Published private(set) var loadFailed = false {
         didSet { onChange?() }
@@ -231,6 +232,7 @@ final class RedactSession: EditorSession, ObservableObject {
     var status: String {
         guard let model else { return " " }
         if isDetecting { return RedactionModel.lookingStatus }
+        if detectionFailed { return "Scan failed. Draw boxes by hand." }
         return RedactionModel.status(faces: model.count(.face), emails: model.count(.email), text: model.count(.text))
     }
 
@@ -250,7 +252,8 @@ final class RedactSession: EditorSession, ObservableObject {
 
         let found = await Self.detect(file, with: detector)
         guard !Task.isCancelled else { return }
-        edit { $0.insertDetected(found.map { (Self.kind(of: $0.kind), $0.rect) }) }
+        detectionFailed = found == nil
+        if let found { edit { $0.insertDetected(found.map { (Self.kind(of: $0.kind), $0.rect) }) } }
         isDetecting = false
         lastFooter = EditorFooter(of: self)
         onChange?()
@@ -448,10 +451,10 @@ final class RedactSession: EditorSession, ObservableObject {
 
     /// Decodes a larger preview than the one shown and runs Vision on it, off the main thread; closing the editor
     /// cancels it. A failure proposes nothing: the person can still draw boxes.
-    private static func detect(_ file: URL, with detector: @escaping Detector) async -> [DetectedRegion] {
-        let work = Task.detached(priority: .userInitiated) { () -> [DetectedRegion] in
-            guard let image = await EditorMedia.preview(of: file, maxPixelSize: detectionPixels) else { return [] }
-            return (try? await detector(image)) ?? []
+    private static func detect(_ file: URL, with detector: @escaping Detector) async -> [DetectedRegion]? {
+        let work = Task.detached(priority: .userInitiated) { () -> [DetectedRegion]? in
+            guard let image = await EditorMedia.preview(of: file, maxPixelSize: detectionPixels) else { return nil }
+            return try? await detector(image)
         }
         return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
     }

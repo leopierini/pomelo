@@ -118,6 +118,15 @@ import Testing
         #expect(tracker.observe(file, size: 11, modified: date, isLocal: true, at: t0 + .seconds(4)))
     }
 
+    @Test func aReplacementNeedsItsOwnSettleInterval() {
+        var tracker = SettleTracker()
+        let start = ContinuousClock.now
+        let first = tracker.observe(file, size: 10, modified: date, identity: 1, isLocal: true, at: start)
+        let swapped = tracker.observe(file, size: 10, modified: date, identity: 2, isLocal: true, at: start + .seconds(1))
+        let ready = tracker.observe(file, size: 10, modified: date, identity: 2, isLocal: true, at: start + .seconds(2))
+        #expect(!first && !swapped && ready)
+    }
+
     @Test func aGrowingFileIsNotReady() {
         let tracker = Probe()
         let t0 = ContinuousClock.now

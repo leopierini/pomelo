@@ -493,19 +493,20 @@ final class RecordingPreview: ShelfPreviewing {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let files = try makeFiles("a.txt", in: dir)
-        var elsewhere = false
+        final class Focus { var elsewhere = false }
+        let focus = Focus()
         var desktop = ShelfDesktop.offScreen
-        desktop.anotherWindowIsKey = { elsewhere }
+        desktop.anotherWindowIsKey = { focus.elsewhere }
         let shelf = ShelfController(desktop: desktop, clock: clock.timerClock, pasteboard: pasteboard,
                                     reveal: { _ in }, preview: preview)
         shelf.summon(.tools(files: files, at: cursor))
         shelf.quickLook()
-        elsewhere = true
+        focus.elsewhere = true
         shelf.close()
         #expect(preview.handBacks == 0)
         #expect(!preview.activated)
 
-        elsewhere = false
+        focus.elsewhere = false
         shelf.summon(.menu)
         shelf.quickLook()
         shelf.close()

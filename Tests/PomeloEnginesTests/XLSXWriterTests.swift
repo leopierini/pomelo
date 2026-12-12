@@ -106,7 +106,14 @@ import PomeloTestSupport
         (" 5", false), ("５", false),
     ] as [(String, Bool)])
     func numbersAreExactlyPlainDecimals(_ text: String, _ expected: Bool) {
-        #expect(XLSXWriter.isNumber(text) == expected, "\(text)")
+        let sheet = XLSXWriter.sheetXML([[text]])
+        if expected {
+            #expect(sheet.contains("<c r=\"A1\"><v>\(text)</v></c>"))
+        } else if text.isEmpty {
+            #expect(!sheet.contains("<c "))
+        } else {
+            #expect(sheet.contains("<c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\(text)</t></is></c>"))
+        }
     }
 
     @Test func aCellLongerThanExcelAllowsIsCutAndStaysWellFormed() {

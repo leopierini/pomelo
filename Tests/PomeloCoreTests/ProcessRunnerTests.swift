@@ -9,6 +9,14 @@ import PomeloTestSupport
         #expect(r.stdout == "hi there\n"); #expect(r.exitCode == 0)
     }
 
+    @Test func discardedOutputStillDrainsAndResetsTheTimeout() async throws {
+        let script = "for i in 1 2 3 4 5; do head -c 262144 /dev/zero; sleep 0.15; done; echo done >&2"
+        let result = try await ProcessRunner(timeout: .milliseconds(500)).run(
+            executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script], captureStdout: false)
+        #expect(result.stdout.isEmpty)
+        #expect(result.stderrTail == "done\n")
+    }
+
     @Test func argumentsAreNotShellSplit() async throws {
         let r = try await ProcessRunner().run(executable: URL(fileURLWithPath: "/bin/echo"), arguments: ["$(whoami); rm -rf x"])
         #expect(r.stdout == "$(whoami); rm -rf x\n")

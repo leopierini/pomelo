@@ -352,7 +352,8 @@ import PomeloTestSupport
         let subtitles = try Fixtures.srt("1\n00:00:00,000 --> 00:00:01,000\nHello\n\n2\n00:00:01,000 --> 00:00:02,000\nAgain\n", in: dir)
         let input = dir.appending(path: "subtitled.mp4")
         let process = Process()
-        process.executableURL = try #require(Installed.path(of: "ffmpeg"))
+        let ffmpeg = try #require(Installed.path(of: "ffmpeg"))
+        process.executableURL = ffmpeg
         process.arguments = [
             "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", movie.path, "-i", subtitles.path,
             "-map", "0", "-map", "1", "-c", "copy", "-c:s", "mov_text", input.path,

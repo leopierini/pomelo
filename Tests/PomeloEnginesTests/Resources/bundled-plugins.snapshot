@@ -68,7 +68,7 @@ plugin ffmpeg | FFmpeg | names ["ffmpeg"] | paths ["/opt/homebrew/bin", "/usr/lo
   edge ["aiff"] > ["aiff"] | op strip-metadata | flags [] | cost - | out - | ["-hide_banner", "-nostdin", "-y", "-i", "{input}", "-map", "0", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy", "{output}"]
   edge ["wma"] > ["wma"] | op strip-metadata | flags [] | cost - | out - | ["-hide_banner", "-nostdin", "-y", "-i", "{input}", "-map", "0", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy", "{output}"]
   edge ["mp3"] > ["mp3"] | op trim | flags [] | cost - | out - | ["-hide_banner", "-nostdin", "-y", "-i", "{input}", "-ss", "{trimStart}", "-to", "{trimEnd}", "-map", "0", "-c", "copy", "{output}"]
-  edge ["flac"] > ["flac"] | op trim | flags [] | cost - | out - | ["-hide_banner", "-nostdin", "-y", "-i", "{input}", "-ss", "{trimStart}", "-to", "{trimEnd}", "-map", "0", "-c", "copy", "-c:a", "flac", "{output}"]
+  edge ["flac"] > ["flac"] | op trim | flags [] | cost - | out - | ["-hide_banner", "-nostdin", "-y", "-i", "{input}", "-ss", "{trimStart}", "-to", "{trimEnd}", "-map", "0", "-c", "copy", "-c:a", "flac", "-compression_level:a", "7", "{output}"]
   registers mov > mp4 | ffmpeg | op - | cost 30 | flags 1
   registers m4v > mp4 | ffmpeg | op - | cost 30 | flags 1
   registers mkv > mp4 | ffmpeg | op - | cost 30 | flags 1

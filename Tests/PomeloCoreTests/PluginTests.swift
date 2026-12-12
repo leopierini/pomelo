@@ -413,6 +413,22 @@ private func step(input: URL, staging: URL, from: String = "txt", to: String = "
         }
     }
 
+    @Test(arguments: ["touch", "mkdir", "link"])
+    func aFileEdgeRequiresANonemptyRegularFile(tool: String) async throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let input = dir.appending(path: "a.txt")
+        try Data("x".utf8).write(to: input)
+        let staging = dir.appending(path: "staging", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        let command = tool == "link" ? #"cp "$1" "$2.tmp" && ln -s "$2.tmp" "$2""# : tool + #" "$2""#
+        let manifest = sampleManifest(names: ["/bin/sh"], arguments: ["-c", command, "sh", "{input}", "{output}"])
+        let engine = CommandEngine(manifest: manifest, locator: ExecutableLocator(enginesFolder: dir))
+        await #expect(throws: ConversionError.converterFault(engine: "sample", message: "produced no output")) {
+            try await engine.convert(step(input: input, staging: staging), progress: { _ in })
+        }
+        #expect(try String(contentsOf: input, encoding: .utf8) == "x")
+    }
+
     @Test func noOutputAndNoMatchingEdgeAreConverterFaults() async throws {
         let d = try makeTempDir(); defer { try? FileManager.default.removeItem(at: d) }
         let input = d.appending(path: "a.txt"); try Data("x".utf8).write(to: input)

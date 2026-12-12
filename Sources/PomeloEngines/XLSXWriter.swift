@@ -183,9 +183,6 @@ public enum XLSXWriter {
         return name
     }
 
-    /// P165: a plain decimal, and no more than Excel keeps exactly; `CSVReader` holds the rule.
-    static func isNumber(_ text: String) -> Bool { CSVReader.isPlainDecimal(text) }
-
     /// XML 1.0 text: the five markup characters escaped, characters XML forbids dropped, and no more than a cell may
     /// hold (a Word paragraph passes `Int.max`).
     static func escaped(_ text: String, maxUnits: Int = maxCellCharacters) -> String {

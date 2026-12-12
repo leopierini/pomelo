@@ -388,12 +388,12 @@ final class WatchFolderManager: ObservableObject {
             let generation = watch.generation
             let entries = await Task.detached(priority: .utility) { Self.list(url) }.value
             guard watches[id] === watch else { return }
+            // Even a successful listing may describe the previous location after a move.
+            guard watch.generation == generation else {
+                watch.needsListing = true
+                continue
+            }
             guard let entries else {
-                // A listing of the place the folder just left says nothing about the new one.
-                if watch.generation != generation {
-                    watch.needsListing = true
-                    continue
-                }
                 await wentAway(id, generation)
                 return
             }
@@ -474,8 +474,8 @@ final class WatchFolderManager: ObservableObject {
             let counts = probe.isLocal(url) && !Self.isBeingCopied(url, created: entry.created)
             // The tracker reports a state once, and again after an iCloud round trip with the same size and date:
             // `decided` is what keeps a taken file from running twice.
-            guard watch.tracker.observe(url, size: entry.size, modified: entry.modified, isLocal: counts, at: now())
-            else { continue }
+            guard watch.tracker.observe(url, size: entry.size, modified: entry.modified, identity: entry.identity,
+                                        isLocal: counts, at: now()) else { continue }
             watch.tracker.forget(url)
             if isBusy {
                 watch.held[entry.name] = entry.key

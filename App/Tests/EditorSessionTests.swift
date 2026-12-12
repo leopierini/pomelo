@@ -8,7 +8,18 @@ import SwiftUI
 import Testing
 @testable import Pomelo
 
+// SwiftUI deprecated the named function modifier, but still includes its bit on arrow key events.
+private let arrowModifiers: EventModifiers = [.numericPad, EventModifiers(rawValue: 1 << 6)]
 private let anchor = CGPoint(x: -29_000, y: -29_000)
+
+// A cold Vision scan or video decoder can take longer than the polling timeout.
+@MainActor
+private func loadedSession<S: EditorSession>(_ editor: EditorController, as type: S.Type) async throws -> S {
+    let session = try #require(editor.session as? S)
+    let load = try #require(editor.loadTask)
+    await load.value
+    return session
+}
 
 private func makeTempDir() throws -> URL {
     let url = FileManager.default.temporaryDirectory
@@ -606,8 +617,8 @@ private func bigFile(_ name: String, bytes: Int, in directory: URL) throws -> UR
 
     /// The session once its picture's size and preview have loaded.
     private func loaded(_ editor: EditorController) async throws -> CropSession {
-        let session = try #require(editor.session as? CropSession)
-        #expect(await eventually { session.model != nil && session.preview != nil })
+        let session = try await loadedSession(editor, as: CropSession.self)
+        try #require(session.model != nil && session.preview != nil)
         return session
     }
 
@@ -779,8 +790,8 @@ private func bigFile(_ name: String, bytes: Int, in directory: URL) throws -> UR
 
     /// The session once every file's size has been read.
     private func loaded(_ editor: EditorController) async throws -> ResizeSession {
-        let session = try #require(editor.session as? ResizeSession)
-        #expect(await eventually { session.isLoaded })
+        let session = try await loadedSession(editor, as: ResizeSession.self)
+        try #require(session.isLoaded)
         return session
     }
 
@@ -970,8 +981,8 @@ private func bigFile(_ name: String, bytes: Int, in directory: URL) throws -> UR
 
     /// The session once the first file's upright size is known.
     private func loaded(_ editor: EditorController) async throws -> RotateSession {
-        let session = try #require(editor.session as? RotateSession)
-        #expect(await eventually { session.pixelSize != nil })
+        let session = try await loadedSession(editor, as: RotateSession.self)
+        try #require(session.pixelSize != nil)
         return session
     }
 
@@ -1038,7 +1049,7 @@ private func bigFile(_ name: String, bytes: Int, in directory: URL) throws -> UR
         #expect(RotateKeys.action(for: .leftArrow, modifiers: []) == .rotateLeft)
         #expect(RotateKeys.action(for: .rightArrow, modifiers: []) == .rotateRight)
         // Arrow keys also carry the numeric-pad and function flags.
-        #expect(RotateKeys.action(for: .rightArrow, modifiers: [.numericPad, .function]) == .rotateRight)
+        #expect(RotateKeys.action(for: .rightArrow, modifiers: arrowModifiers) == .rotateRight)
         #expect(RotateKeys.action(for: .upArrow, modifiers: []) == nil)
         #expect(RotateKeys.action(for: .leftArrow, modifiers: .command) == nil)
         #expect(RotateKeys.action(for: .rightArrow, modifiers: .shift) == nil)
@@ -1245,8 +1256,8 @@ private func bigFile(_ name: String, bytes: Int, in directory: URL) throws -> UR
 
     /// The session once detection has finished.
     private func found(_ editor: EditorController) async throws -> RedactSession {
-        let session = try #require(editor.session as? RedactSession)
-        #expect(await eventually { session.model != nil && !session.isDetecting })
+        let session = try await loadedSession(editor, as: RedactSession.self)
+        try #require(session.model != nil && !session.isDetecting)
         return session
     }
 
@@ -1541,6 +1552,7 @@ private func bigFile(_ name: String, bytes: Int, in directory: URL) throws -> UR
             #expect(await eventually { !session.isDetecting })
             #expect(editor.chromeState.blocker == nil, fails ? "a failed scan frees Save" : "a finished scan frees Save")
             #expect(session.model?.count(.face) == (fails ? 0 : 1))
+            if fails { #expect(session.status == "Scan failed. Draw boxes by hand.") }
             editor.confirm()
             #expect(jobs.performed.count == 1)
         }
@@ -1962,7 +1974,7 @@ private func bigFile(_ name: String, bytes: Int, in directory: URL) throws -> UR
         #expect(action(.downArrow) == .select(4))
         #expect(action(.rightArrow, .shift) == .extend(1))
         #expect(action(.downArrow, .shift) == .extend(4))
-        #expect(action(.rightArrow, [.numericPad, .function]) == .select(1), "the flags an arrow carries")
+        #expect(action(.rightArrow, arrowModifiers) == .select(1), "the flags an arrow carries")
         #expect(action(.upArrow, .command) == nil)
         #expect(action(.rightArrow, .option) == nil)
         #expect(action(.escape) == nil, "Esc is the panel's")
@@ -2335,7 +2347,7 @@ private func bigFile(_ name: String, bytes: Int, in directory: URL) throws -> UR
         )
         defer { editor.cancel() }
         editor.open(request)
-        let session = try #require(editor.session as? S)
+        let session = try await loadedSession(editor, as: type)
         try await ready(session)
         #expect(editor.chromeState.blocker == nil)
         let footer = editor.chromeState.note
@@ -2370,7 +2382,7 @@ private func bigFile(_ name: String, bytes: Int, in directory: URL) throws -> UR
         defer { try? FileManager.default.removeItem(at: dir) }
         let image = try Fixtures.textImage("Write to ann@example.com today", in: dir)
         try await expectAnEditClearsTheFailure(try request(.redact, image, flags: [.lossy]), as: RedactSession.self) { session in
-            #expect(await eventually { session.model != nil && !session.isDetecting })
+            #expect(session.model != nil && !session.isDetecting)
         } edit: { session in
             let line = session.model?.boxes.first { $0.kind == .text && !$0.isOn }
             #expect(line != nil)

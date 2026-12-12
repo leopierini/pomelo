@@ -26,13 +26,17 @@ public enum CSVReader {
     }
 
     static func read(_ data: Data, maxRows: Int, maxColumns: Int, maxCells: Int) throws -> Table {
-        let scalars = Array(decode(data).unicodeScalars)
+        let scalars = decode(data).unicodeScalars
         let delimiter = detectDelimiter(scalars)
-        var rows = try records(scalars, delimiter: delimiter.unicodeScalars.first ?? ",", maxRows: maxRows)
+        var rows = try records(scalars, delimiter: delimiter.unicodeScalars.first ?? ",",
+                               maxRows: maxRows, maxColumns: maxColumns, maxCells: maxCells)
         while rows.last == [""] { rows.removeLast() }
-        let width = rows.map(\.count).max() ?? 0
-        guard width <= maxColumns, rows.count * width <= maxCells else { throw Failure.tooLarge }
-        return Table(rows: rows.map { $0 + Array(repeating: "", count: width - $0.count) }, delimiter: delimiter)
+        let width = rows.lazy.map(\.count).max() ?? 0
+        guard rows.count * width <= maxCells else { throw Failure.tooLarge }
+        for index in rows.indices where rows[index].count < width {
+            rows[index].append(contentsOf: repeatElement("", count: width - rows[index].count))
+        }
+        return Table(rows: rows, delimiter: delimiter)
     }
 
     /// A plain decimal as the XLSX writer takes it for a number: `-?\d+(\.\d+)?`, at most 15 digits, no leading zero
@@ -106,14 +110,15 @@ public enum CSVReader {
     // MARK: Parsing
 
     /// The delimiter whose first `sampledLines` non-empty lines split into the same number of fields most often,
-    /// that number being above 1. Comma wins a tie (and a file nobody splits). A quote toggles "inside quotes" wherever
-    /// it stands, so a comma quoted in a semicolon file does not count.
-    private static func detectDelimiter(_ scalars: [Unicode.Scalar]) -> Character {
+    /// that number being above 1. Comma wins a tie (and a file nobody splits). Only a quote starting a field opens a quoted
+    /// value. An inch mark in an unquoted measurement must not hide the rest of the line.
+    private static func detectDelimiter(_ scalars: String.UnicodeScalarView) -> Character {
         var perDelimiter = delimiters.map { _ in [Int: Int]() }
         var counts = Array(repeating: 0, count: delimiters.count)
         var lines = 0
         var inQuotes = false
         var lineIsEmpty = true
+        var fieldStart = true
 
         func endLine() {
             guard !lineIsEmpty else { return }
@@ -124,13 +129,18 @@ public enum CSVReader {
         }
         for scalar in scalars {
             if lines >= sampledLines { break }
-            if scalar == "\"" {
+            if scalar == "\"", inQuotes || fieldStart {
                 inQuotes.toggle()
+                fieldStart = !inQuotes // The next quote of an escaped pair reopens it.
             } else if !inQuotes, scalar == "\n" || scalar == "\r" {
                 endLine()
+                fieldStart = true
                 continue
             } else if !inQuotes, let index = delimiters.firstIndex(where: { $0.unicodeScalars.first == scalar }) {
                 counts[index] += 1
+                fieldStart = true
+            } else {
+                fieldStart = false
             }
             lineIsEmpty = false
         }
@@ -146,35 +156,39 @@ public enum CSVReader {
 
     /// Scalars, not Characters: Swift fuses CR LF into one Character.
     private static func records(
-        _ scalars: [Unicode.Scalar], delimiter: Unicode.Scalar, maxRows: Int
+        _ scalars: String.UnicodeScalarView, delimiter: Unicode.Scalar, maxRows: Int, maxColumns: Int, maxCells: Int
     ) throws -> [[String]] {
         var rows: [[String]] = []
         var row: [String] = []
         var field = String.UnicodeScalarView()
         var inQuotes = false
         var fieldStart = true
-        var index = 0
+        var cellCount = 0
 
-        func endField() {
+        func endField() throws {
+            guard row.count < maxColumns else { throw Failure.tooLarge }
+            cellCount += 1
+            if cellCount > maxCells, !(row.isEmpty && field.isEmpty) { throw Failure.tooLarge }
             row.append(String(field))
             field = String.UnicodeScalarView()
             fieldStart = true
         }
         func endRow() throws {
-            endField()
+            try endField()
             rows.append(row)
             row = []
             if rows.count > maxRows { throw Failure.tooLarge }
         }
 
-        while index < scalars.count {
-            let scalar = scalars[index]
-            index += 1
+        var iterator = scalars.makeIterator()
+        var next = iterator.next()
+        while let scalar = next {
+            next = iterator.next()
             if inQuotes {
                 if scalar == "\"" {
-                    if index < scalars.count, scalars[index] == "\"" {
+                    if next == "\"" {
                         field.append("\"")
-                        index += 1
+                        next = iterator.next()
                     } else {
                         inQuotes = false
                     }
@@ -185,9 +199,9 @@ public enum CSVReader {
                 inQuotes = true
                 fieldStart = false
             } else if scalar == delimiter {
-                endField()
+                try endField()
             } else if scalar == "\n" || scalar == "\r" {
-                if scalar == "\r", index < scalars.count, scalars[index] == "\n" { index += 1 }
+                if scalar == "\r", next == "\n" { next = iterator.next() }
                 try endRow()
             } else {
                 field.append(scalar)

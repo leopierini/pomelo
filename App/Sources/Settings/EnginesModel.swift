@@ -263,7 +263,6 @@ enum AppInfo {
         }
     }
 
-    // TODO: placeholder until the repository is published under its final name.
     static let repositoryURL = URL(string: "https://github.com/leopierini/pomelo")!
 }
 

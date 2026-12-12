@@ -263,6 +263,7 @@ private func makeScratch() throws -> (root: URL, folder: PracticeFolder, sample:
     }
 }
 
+@MainActor
 @Suite struct OnboardingCopyTests {
     @Test func lastStepMentionsTheShelf() {
         #expect(OnboardingView.shelfSentence == "Shake files while you drag them to keep them on the Shelf.")

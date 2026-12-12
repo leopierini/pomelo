@@ -179,8 +179,7 @@ private let trimFailure = ResultSummary(title: "Couldn't trim clip.mov", detail:
         #expect(editor.phase == .editing)
     }
 
-    /// A change reported mid-layout is measured while SwiftUI skips the reentrant pass: the panel keeps its size
-    /// rather than shrinking to nothing (check 31's invisible Compress to size panel).
+    /// Measuring inside the field's focus callback once made the Compress to size panel invisible (check 31).
     @Test func aChangeReportedDuringLayoutKeepsThePanelsSize() async throws {
         let session = ChangesDuringLayoutSession()
         let editor = EditorController(

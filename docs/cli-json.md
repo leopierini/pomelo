@@ -13,7 +13,7 @@ shape.
   - `2`: usage error, including a malformed command line: no files, unknown `--to` format, unknown preset id,
     neither or both of `--to` and `--preset`, an `-o` folder that does not exist or is not a folder, `targets` on a
     file of unknown format, `routes` with an unknown format, `--options` that is not a JSON object or holds an
-    unknown edit kind, an editor preset without `edit` or `targetBytes`, an `outputFormat` the preset can't make. A
+    unknown edit kind, an editor preset with missing or mismatched input, an `outputFormat` the preset can't make. A
     missing input file is not a usage error: that file fails with status `"failed"` and the exit code is `1`.
   - `130`, `143`, `129`: interrupted by SIGINT, SIGTERM or SIGHUP. Running conversions are cancelled first (external
     tools are stopped, nothing partial is left behind); `convert` still prints its results, with the interrupted
@@ -73,7 +73,7 @@ the same output for every input.
 | `<engine>: executable not found`, `<engine>: could not launch: <reason>`, `<engine>: engine not found` | the converter isn't available |
 | the engine's sentence as written, such as `Needs macOS 26.`, `Apple Intelligence can't work with this document.`, `Download Italian for translation in System Settings, General, Language & Region.`, `It's password-protected`, `Pomelo can't read this RAR` or `It's too large to convert` | the route needs an engine this Mac can't run (`pomelo engines` lists it as `unsupported`), the on-device model refused or could not finish this file, Translation lacks the language pair, or the archive or spreadsheet engine refuses this file; all are failures, so a script sees them (P164) |
 | `<engine>: timed out` | the converter stopped responding and was stopped |
-| `<engine>: no conversion from <from> to <to>`, `<engine>: unresolved placeholder {<name>}`, `<engine>: produced no output`, `<engine>: returned <path>, outside its staging directory` | the converter misbehaved whatever the file |
+| `<engine>: no conversion from <from> to <to>`, `<engine>: unresolved placeholder {<name>}`, `<engine>: produced no output`, `<engine>: returned <path>, outside its staging directory` | the converter misbehaved whatever the file. A file plugin must produce a nonempty regular file |
 | a sentence shown as the engine wrote it, such as `already compressed`, `No table found`, `No text found`, `No data found` or `It's already in Italian.` | the work does not apply to this file (never lowercased: a reason may start with a name) |
 | `couldn't save: <reason>` | the output could not be published |
 
@@ -208,9 +208,13 @@ together with ArgumentParser's usage text. `--help` exits `0`.
 ## Editor tools
 
 The editor presets (`trim`, `crop`, `split-video`, `compress-to-size`, `redact`, `organize-pages`, `resize`, `rotate`) take what the
-app's editors decide through `--options`. A preset that needs input fails with exit code 2 unless `--options` holds an
-`edit` or a `targetBytes`. Invalid JSON, a value that is not an object, an unknown edit kind or a `targetBytes` of 0
-or less also exit with 2, as `invalid --options: <reason>`.
+app's editors decide through `--options`. Use `targetBytes` for `compress-to-size`. The others require an `edit`
+whose `kind` matches the preset. Use `split` for `split-video` and `organize` for `organize-pages`.
+Missing or mismatched input exits with code 2 before conversion starts.
+
+Invalid JSON, a value that is not an object and an unknown edit kind also exit with code 2.
+Use a positive integer for `targetBytes` and `pdfRenderDPI`, a positive number for `scale` and a number from 0
+through 1 for `quality`. Out-of-range values produce `invalid --options: <reason>`.
 
 `edit` is an object with a `kind`:
 

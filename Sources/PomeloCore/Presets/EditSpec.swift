@@ -107,6 +107,19 @@ extension EditSpec: Codable {
         case trim, split, crop, redact, organize, resize, rotate
     }
 
+    /// Editor presets use the same operation names as the JSON discriminator.
+    public var operation: String {
+        switch self {
+        case .trim: Kind.trim.rawValue
+        case .split: Kind.split.rawValue
+        case .crop: Kind.crop.rawValue
+        case .redact: Kind.redact.rawValue
+        case .organize: Kind.organize.rawValue
+        case .resize: Kind.resize.rawValue
+        case .rotate: Kind.rotate.rawValue
+        }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case kind, start, end, points, x, y, width, height, style, boxes, pages
     }
@@ -141,32 +154,26 @@ extension EditSpec: Codable {
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(operation, forKey: .kind)
         switch self {
         case .trim(let range):
-            try container.encode(Kind.trim.rawValue, forKey: .kind)
             try container.encode(range.start, forKey: .start)
             try container.encode(range.end, forKey: .end)
         case .split(let points):
-            try container.encode(Kind.split.rawValue, forKey: .kind)
             try container.encode(points, forKey: .points)
         case .crop(let rect):
-            try container.encode(Kind.crop.rawValue, forKey: .kind)
             try container.encode(rect.x, forKey: .x)
             try container.encode(rect.y, forKey: .y)
             try container.encode(rect.width, forKey: .width)
             try container.encode(rect.height, forKey: .height)
         case .redact(let spec):
-            try container.encode(Kind.redact.rawValue, forKey: .kind)
             try container.encode(spec.style, forKey: .style)
             try container.encode(spec.boxes, forKey: .boxes)
         case .organize(let pages):
-            try container.encode(Kind.organize.rawValue, forKey: .kind)
             try container.encode(pages, forKey: .pages)
         case .resize(let spec):
-            try container.encode(Kind.resize.rawValue, forKey: .kind)
             try spec.encode(to: encoder)
         case .rotate(let spec):
-            try container.encode(Kind.rotate.rawValue, forKey: .kind)
             try spec.encode(to: encoder)
         }
     }

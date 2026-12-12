@@ -13,8 +13,8 @@ Drag files in Finder and tap **⇧** while you drag. A wheel opens at the cursor
 The centre of the wheel (the hub) estimates the result's size ("About 1.2 MB, 64% smaller") and turns red when a file
 is damaged or a job fails quickly. A failure stays until you click elsewhere or move away. A long job (a video, say)
 shows Finder's own progress on each file, and Finder's cancel button stops it. A small pill at the drop point shows the
-progress of a long job and reports a failure the wheel was no longer there to show. Quitting Pomelo stops every job
-still running.
+progress of a long job. For a batch, expand the pill and click the × beside a file to cancel only that file.
+This also works while a file is waiting for its turn. Quitting Pomelo stops every job still running.
 
 **Without dragging.** Select files in Finder and press **⌥⌘K** (click mode; macOS asks once to let Pomelo read
 Finder's selection). The *Convert with Pomelo* Quick Action, the *Convert with Pomelo…* item in Finder's Services
@@ -41,9 +41,12 @@ A few more are one drag away in Settings › Wheel: Compress more, Half size, Sp
 for images, and Remove metadata for images and videos.
 
 **Editors** (the tools whose name ends in "…") open a compact panel at the drop point: Trim, Split, Crop, Resize,
-Rotate, Compress to size (pick a size, Pomelo finds the quality), Redact (Pomelo proposes faces, email addresses and
-lines of text using Vision; you choose what to cover, and the result is checked so nothing of the original survives)
-and Organize pages (reorder, rotate and delete PDF pages).
+Rotate, Compress to size (pick a size, Pomelo finds the quality), Redact and Organize pages (reorder, rotate and
+delete PDF pages).
+
+**Redact** uses Vision to suggest boxes around faces, email addresses and lines of text. Review the suggestions
+and drag over anything the scan missed. If the scan fails, Pomelo tells you and you can still draw boxes by hand.
+Use Black Box for sensitive text. Check the saved copy before sharing it.
 
 **On-device intelligence.** Smart crop (with a choice of shape), Straighten document and Find duplicates (writes a text
 report; it never moves or deletes anything) use Vision. On macOS 26: Transcribe and Make subtitles (Apple's speech
@@ -56,7 +59,8 @@ and more. **Replace the original** (off by default) moves an original to the Tra
 the result takes its name: after a conversion that keeps the kind of file (HEIC to JPG, MOV to MP4), an editor (Crop,
 Trim, Resize…) or a tool (Compress, Remove background…). It never applies when part of the file would be lost (a
 video's audio, a transcript, a PSD's layers, an animated GIF's frames, a document's export), when the new name is
-already taken, to a merge, or when there are several results.
+already taken, to a merge, or when there are several results. If Pomelo detects that the original changed during
+conversion, it keeps the newer file and saves the result separately.
 
 ## Your own wheel
 
@@ -97,7 +101,7 @@ appears, the Services menu item does the same.
 ## Watch folders
 
 **Settings › Watch Folders**: add a folder and choose a format to convert to, or a tool. Every file that arrives is
-processed next to itself once it has settled (a second of steady size, fully downloaded or copied). A rule takes every
+processed next to itself once it has settled (the same file, size and modification date for a second, fully downloaded or copied). A rule takes every
 file it can handle: "Convert to JPEG" also makes a JPEG of each PDF that arrives. Files already in the folder, or that
 arrived while Pomelo wasn't running, are left alone, and a watch folder never replaces an original. Everything Pomelo
 makes carries a hidden mark (the extended attribute `io.github.pomelo-app.output`), so a result is never converted

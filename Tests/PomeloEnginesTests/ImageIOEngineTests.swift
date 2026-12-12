@@ -289,6 +289,11 @@ import PomeloTestSupport
             try step(input, to: "jpg", in: try staging(in: dir), options: PresetOptions(scale: 2))
         ) { _ in }
         #expect(Fixtures.imageSize(scaled) == CGSize(width: 400, height: 200))
+
+        let huge = try await engine.convert(
+            try step(input, to: "jpg", in: try staging(in: dir), options: PresetOptions(scale: .greatestFiniteMagnitude))
+        ) { _ in }
+        #expect(Fixtures.imageSize(huge) == CGSize(width: 400, height: 200))
     }
 
     @Test func smallerOfScaleAndMaxPixelSizeWins() async throws {

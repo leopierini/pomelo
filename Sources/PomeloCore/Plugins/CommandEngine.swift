@@ -93,7 +93,7 @@ public struct CommandEngine: ConversionEngine {
         // A manifest's own timeout replaces the runner's default for conversions (not for the version probe).
         let conversionRunner = manifest.timeoutSeconds.map { ProcessRunner(timeout: .seconds($0)) } ?? runner
         do {
-            _ = try await conversionRunner.run(executable: executable, arguments: arguments)
+            _ = try await conversionRunner.run(executable: executable, arguments: arguments, captureStdout: false)
             if edge.producesFolder { try checkFolder(folder, in: step.stagingDirectory) }
             guard Self.hasContent(produced, folder: edge.producesFolder) else {
                 throw ConversionError.converterFault(engine: id, message: "produced no output")
@@ -119,7 +119,11 @@ public struct CommandEngine: ConversionEngine {
     }
 
     private static func hasContent(_ url: URL, folder: Bool) -> Bool {
-        guard folder else { return FileManager.default.fileExists(atPath: url.path) }
+        // A link to a sibling would break as soon as staging is removed. Only the result itself is moved.
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return false }
+        guard folder else { return info.st_mode & S_IFMT == S_IFREG && info.st_size > 0 }
+        guard info.st_mode & S_IFMT == S_IFDIR else { return false }
         return !((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []).isEmpty
     }
 
